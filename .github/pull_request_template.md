@@ -12,3 +12,4 @@ Not tested:
 
 - [ ] No keys, personal details or files the program saved
 - [ ] The documentation is up to date, and still short
+- [ ] It suits other people's Vector too, or can stay off
