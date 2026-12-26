@@ -84,6 +84,7 @@ Custom*, and turn on saving chats.
 **5. Say "Hey Vector"**, and ask him something.
 
 **To update**, download the newest version and run the script again without options. Your settings stay.
+[CHANGELOG.md](CHANGELOG.md) says what is new.
 
 ### Switch on more
 
