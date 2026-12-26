@@ -1,0 +1,25 @@
+This project includes or relies on work by others.
+
+In this repository
+- src/vector_voice.py: the table that turns eSpeak's phonemes into the symbols of the Kokoro model is
+  adapted from Misaki (https://github.com/hexgrad/misaki), Apache License 2.0
+  (LICENSES/Apache-2.0.txt). It was changed: some symbols were added or left out.
+
+Downloaded by the setup script, and not part of this repository
+- Kokoro v1.0, the speech model, packed by the sherpa-onnx project: Apache License 2.0
+- sherpa-onnx and gRPC: Apache License 2.0
+- NumPy: BSD 3-Clause and others, listed in the package
+- espeakng-loader, which brings eSpeak NG: GNU General Public License 3.0
+- icalendar: BSD 2-Clause
+- recurring-ical-events: GNU Lesser General Public License 3.0 or later
+Whoever passes these on together with this project has to follow their licences too.
+
+Asked over the internet while it runs
+- Open-Meteo (https://open-meteo.com), weather: data under CC BY 4.0, and free for non-commercial use only
+- BBC News feeds (https://www.bbc.co.uk/news): the headlines belong to the BBC
+- Europe PMC (https://europepmc.org), papers: the abstracts belong to their authors or publishers
+
+Worked with, but not copied
+- WirePod (https://github.com/kercre123/wire-pod), MIT License
+- The Vector Python SDK (https://github.com/anki/vector-python-sdk), Apache License 2.0, whose message
+  definitions describe the numbers used in src/vector_body.py

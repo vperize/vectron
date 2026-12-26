@@ -1,0 +1,62 @@
+# Notes and settings for AI coding tools. The rules for changes are in CONTRIBUTING.md
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+AGENTS.md
+GEMINI.md
+.gemini/
+.cursor/
+.codex/
+.windsurf/
+.github/copilot-instructions.md
+.aider*
+
+# What the connector writes next to itself
+bridge_config.json
+briefing.json
+memory.json
+sight.json
+sleep.json
+volume.json
+work.json
+about_me*.md
+recent_chats.jsonl
+before/
+finished/
+jobs/
+research/
+voice/
+vector-run.exe
+*.log
+*.new
+*.wav
+*.ics
+
+# Keys and passwords
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.p12
+.netrc
+credentials*.json
+
+# Python
+__pycache__/
+*.py[co]
+.venv/
+venv/
+.coverage
+htmlcov/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+.DS_Store
+desktop.ini
+Thumbs.db

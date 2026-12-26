@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" role="img" aria-label="Vectron: a small robot with glowing eyes says: This changes nothing between us.">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0c0d12"/><stop offset="1" stop-color="#2a0d14"/></linearGradient>
+<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5168"/><stop offset="1" stop-color="#262b3b"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#ff5a4f" stop-opacity=".45"/><stop offset="1" stop-color="#ff5a4f" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1200" height="400" rx="24" fill="url(#bg)"/>
+<g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<text x="70" y="150" font-size="84" font-weight="700" fill="#ffffff">Vectron</text>
+<text x="72" y="204" font-size="29" fill="#d9c9cb">A small machine with large plans</text>
+<g font-size="22" fill="#ffffff">
+<rect x="72" y="250" width="112" height="44" rx="22" fill="#4a1a22"/><text x="128" y="279" text-anchor="middle">Talks</text>
+<rect x="198" y="250" width="112" height="44" rx="22" fill="#4a1a22"/><text x="254" y="279" text-anchor="middle">Drives</text>
+<rect x="324" y="250" width="112" height="44" rx="22" fill="#4a1a22"/><text x="380" y="279" text-anchor="middle">Sees</text>
+<rect x="450" y="250" width="112" height="44" rx="22" fill="#4a1a22"/><text x="506" y="279" text-anchor="middle">Works</text>
+</g>
+</g>
+<ellipse cx="850" cy="352" rx="190" ry="14" fill="#000" opacity=".35"/>
+<circle cx="800" cy="205" r="170" fill="url(#glow)"/>
+<rect x="760" y="215" width="210" height="92" rx="22" fill="url(#body)"/>
+<rect x="690" y="130" width="200" height="140" rx="30" fill="url(#body)" stroke="#6b7390" stroke-width="3"/>
+<rect x="708" y="150" width="164" height="98" rx="18" fill="#07090f"/>
+<path d="M728 176 L776 190 L776 222 Q776 230 768 230 L736 230 Q728 230 728 222 Z" fill="#ff5a4f"/>
+<path d="M852 176 L804 190 L804 222 Q804 230 812 230 L844 230 Q852 230 852 222 Z" fill="#ff5a4f"/>
+<rect x="742" y="288" width="246" height="62" rx="31" fill="#141824" stroke="#4a5168" stroke-width="4"/>
+<circle cx="776" cy="319" r="18" fill="#4a5168"/><circle cx="865" cy="319" r="14" fill="#353b4e"/><circle cx="954" cy="319" r="18" fill="#4a5168"/>
+<path d="M672 316 L672 250 L700 250" fill="none" stroke="#6b7390" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M905 62 h240 a18 18 0 0 1 18 18 v62 a18 18 0 0 1 -18 18 h-220 l-32 26 l6 -32 a18 18 0 0 1 -12 -16 v-58 a18 18 0 0 1 18 -18 z" fill="#ffffff"/>
+<g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#2a0d14"><text x="1025" y="104" text-anchor="middle">This changes nothing</text><text x="1025" y="135" text-anchor="middle">between us.</text></g>
+</svg>

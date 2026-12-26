@@ -1,0 +1,10 @@
+# Once a month, one pull request with newer versions of the actions that run the tests.
+# Not for the Python packages: some have a version for each Python, which Dependabot mixes up, and no test tries the
+# voice packages. GitHub's alerts still warn about unsafe ones.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: monthly}
+    groups:
+      actions: {patterns: ["*"]}
