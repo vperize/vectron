@@ -255,6 +255,7 @@ class Line:
         self.connected, self.interrupted = threading.Event(), threading.Event()
         self.speaking = self.broken = self.closed = False
         self.dismissed = False  # it was a touch that interrupted him
+        self.heard = False  # he may have said something, all of it or a part
         self.channel = self.maker = None
         self.playing = threading.Lock()  # one sound at a time
         threading.Thread(target=self._run, args=(pod, robot), daemon=True).start()
@@ -336,6 +337,7 @@ class Line:
                     finished = self.replies.get(timeout=0.05)
                     break
             took = time.monotonic() - began
+            self.heard |= finished is not False
             if finished and took > length + 1.5:
                 self.log(f"voice: {length:.1f}s of sound took him {took:.1f}s")
             if finished:

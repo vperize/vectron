@@ -37,6 +37,8 @@ MAX_TOTAL_CM = 300
 MAX_SECONDS = 60
 OBSTACLE_MM = 70
 STALE_SECONDS = 1.0
+RENEW_SECONDS = 300  # how long to listen for rare events in one go, because then nothing shows that he is gone
+LOST_SECONDS = 10  # without any sensor update he has left the Wi-Fi, and nothing else shows that
 
 PICKED_UP, FALLING, ON_CHARGER, CHARGING, CLIFF, HELD = 0x8, 0x20, 0x1000, 0x2000, 0x4000, 0x10000
 
@@ -166,6 +168,37 @@ def open_channel(pod, serial=""):
     return channel, (("authorization", "Bearer " + token),)
 
 
+def lively(stream, seconds=LOST_SECONDS):
+    """The messages of a stream with sensor updates. Raises BodyError if there are none for so long.
+
+    If he drops off the Wi-Fi, nobody closes the connection, and one would wait for him until its time is up.
+    """
+    messages, over = iter(stream), threading.Event()
+    waiting = [None]  # since when. What is done with a message may take its time
+
+    def watch():
+        while not over.wait(min(1, seconds / 3)):
+            since = waiting[0]
+            if since and time.monotonic() - since > seconds:
+                over.set()
+                stream.cancel()
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        while True:
+            waiting[0] = time.monotonic()
+            message = next(messages, None)
+            waiting[0] = None
+            if message is None:
+                return
+            yield message
+    except grpc.RpcError:
+        if over.is_set():
+            raise BodyError("Vector stopped sending sensor updates") from None
+        raise
+    finally:
+        over.set()
+
+
 def let_go(pod, serial=""):
     """Free him if the last connector ended in the middle of an answer.
 
@@ -207,6 +240,10 @@ class Turn:
     def _start(self, method, request, timeout):
         stub = self.channel.unary_unary(SERVICE + method, lambda b: b, lambda b: b)
         return stub.future(request, timeout=timeout, metadata=self.auth)
+
+    def _start_move(self, method, request=b""):
+        """A connection that ends by itself doesn't stop him, so it must outlast every limit that does."""
+        return self._start(method, request, self.max_seconds + 5)
 
     def _call(self, method, request=b"", timeout=10.0):
         return unpack(self._start(method, request, timeout).result())
@@ -298,11 +335,11 @@ class Turn:
             return "the time limit ran out"
         return None
 
-    def _danger_in_a_move(self, forward=False, wheels=True):
+    def _danger_in_a_move(self, until, forward=False, wheels=True):
         reason = self._danger(forward, wheels)
         if self.state.off_ground:
             self.lifted.set()
-        return reason
+        return reason or ("it took him too long" if time.monotonic() > until else None)
 
     def _let_him_recover(self):
         """After backing away from an edge by himself, he hands control back."""
@@ -314,9 +351,10 @@ class Turn:
     def _action(self, method, fields, tag_field, seconds, forward=False, wheels=True):
         """Run one bounded action. Returns why it stopped early, or None."""
         self.tag += 1
-        future = self._start(method, pack(*fields, (tag_field, self.tag)), seconds + 4)
+        until = time.monotonic() + seconds + 4
+        future = self._start_move(method, pack(*fields, (tag_field, self.tag)))
         while not future.done():
-            reason = self._danger_in_a_move(forward, wheels)
+            reason = self._danger_in_a_move(until, forward, wheels)
             if reason:
                 for stop, request in (("CancelActionByIdTag", pack((1, self.tag))),
                                       ("StopAllMotors", b"")):
@@ -340,18 +378,19 @@ class Turn:
         reason = self._danger(wheels=False)
         if reason:
             raise BodyError(f"he stayed on his charger: {reason}")
-        future = self._start("DriveOffCharger", b"", 20)
-        reason = self._until_done(future, wheels=False)
+        future = self._start_move("DriveOffCharger")
+        reason = self._until_done(future, 20, wheels=False)
         if reason:
             raise BodyError(f"he stopped on the way off his charger: {reason}")
         if unpack(future.result()).get(2) != 1:
             raise BodyError("he could not get off his charger")
         self._wait_state(time.monotonic(), 1)
 
-    def _until_done(self, future, wheels=True):
+    def _until_done(self, future, seconds, wheels=True):
         """Wait for one of his own drives. Returns why it was stopped early, or None."""
+        until = time.monotonic() + seconds
         while not future.done():
-            reason = self._danger_in_a_move(wheels=wheels)
+            reason = self._danger_in_a_move(until, wheels=wheels)
             if reason:
                 try:
                     self._call("StopAllMotors", b"", 2)
@@ -455,7 +494,7 @@ class Turn:
         reason = self._danger()
         if reason:
             return f"He did not set off for his charger: {reason}."
-        reason = self._until_done(self._start("DriveOnCharger", b"", 45))
+        reason = self._until_done(self._start_move("DriveOnCharger"), 45)
         if reason:
             return f"Stopped on the way to his charger: {reason}."
         after = self._wait_state(time.monotonic(), 1) or self.state

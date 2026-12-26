@@ -34,6 +34,7 @@ class Snoring:
         self.since = None  # when he fell asleep
         self.asleep_at = self.loud_at = float("-inf")
         self.usual = None  # his own volume, while he is muted
+        self.unsure = True  # whether he really is
         try:
             with open(SAVED_FILE, encoding="utf-8") as source:
                 self.usual = min(5, max(1, int(json.load(source)["volume"])))
@@ -81,7 +82,7 @@ class Snoring:
             events = channel.unary_stream(vector_body.SERVICE + "EventStream", lambda b: b, lambda b: b)
             wanted = vector_body.pack((1, vector_body.pack((1, b"robot_state"), (1, b"wake_word"))),
                                       (3, b"vector-claude-snoring"))
-            for raw in events(wanted, metadata=auth, timeout=seconds):
+            for raw in vector_body.lively(events(wanted, metadata=auth, timeout=seconds)):
                 event = vector_body.unpack(vector_body.unpack(raw).get(2, b""))
                 state = vector_body.unpack(event[10]) if 10 in event else None
                 yield (bool(state.get(15, 0) & ASLEEP) if state is not None else None,
@@ -109,12 +110,16 @@ class Snoring:
             self._mute()
 
     def _follow(self):
-        """While he is muted, wait until he wakes or is called."""
+        """While he is muted, wait until he wakes or is called. If muting him failed, try that again after a while."""
+        tried = time.monotonic()
         for asleep, called in self._events(600):
             if not self.usual:  # he had something to say
                 return
             if asleep:
                 self.asleep_at = time.monotonic()
+                if self.unsure and self.asleep_at - tried >= CHECK_SECONDS and not called:
+                    tried = self.asleep_at
+                    self._mute()
             if called or asleep is False:
                 self.loud_at = time.monotonic()
                 self._unmute()
@@ -125,15 +130,17 @@ class Snoring:
     def _mute(self):
         with self.lock:
             volume = self._volume()
-            if volume == MUTE:  # they like him silent
+            if volume == MUTE:  # they like him silent, or the last request reached him late
+                self.unsure = False
                 return
             if time.monotonic() - self.loud_at < LOUD_SECONDS:  # needed since this was decided
                 return
             with open(SAVED_FILE + ".new", "w", encoding="utf-8") as out:
                 json.dump({"volume": volume}, out)
             os.replace(SAVED_FILE + ".new", SAVED_FILE)
-            self.usual = volume  # stays if this fails, because the request can still reach him late
+            self.usual, self.unsure = volume, True  # stays if this fails, because the request can still reach him late
             self._set(MUTE)
+            self.unsure = False
         self.log("snoring: muted")
 
     def _unmute(self):
