@@ -56,13 +56,11 @@ class Reminders:
             time.sleep(CHECK_SECONDS)
 
     def due(self, now):
-        """What he has to begin on now. In his sleeping hours nothing, but it may still be time for it when they end."""
-        if self.vector.night():
-            return []
+        """What he has to begin on now."""
         self.told = {event for event in self.told if event[0] > now - datetime.timedelta(days=1)}
         due = [event for event in self.coming if event not in self.told and event[0] - EARLY <= now < event[0]]
         self.told.update(due)
-        return due
+        return [] if self.vector.night() else due
 
     def remind(self, at, what):
         began = time.monotonic()

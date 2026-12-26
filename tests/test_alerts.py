@@ -56,8 +56,6 @@ class Reminders(unittest.TestCase):
         self.assertEqual(self.he.due(now()), [])
         self.he.remind(now() + minutes(4), "early shift")
         self.assertEqual(self.told, [])
-        self.night = False  # it is still to come when he gets up
-        self.assertEqual(len(self.he.due(now())), 1)
 
     def test_until_a_touch(self):
         self.touches = [False, True]

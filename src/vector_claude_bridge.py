@@ -116,7 +116,6 @@ LOOKING_UP = object()  # in an answer's stream: Claude has gone to look somethin
 STILL_LOOKING = object()  # and it's taking a while
 STILL_SECONDS = 8
 CHECK_SECONDS = 15  # how often to see whether WirePod is still there
-CALLED_SECONDS = 20  # after "Hey Vector", when a question may be on its way
 ONE_MOMENT = "Observe.", "One moment. I am moving.", "As you wish. This time."  # said while he drives, turns or looks
 CHECKING = "One moment. Even I verify.", "Let me consult my sources.", "Patience. I shall find out."
 STILL = "Still searching. The truth is hiding.", "Patience. This one resists.", "Still at it. I do not give up."
@@ -200,7 +199,6 @@ class Question:
 
     def __init__(self, person, turn, log):
         self.person, self.turn, self.log = person, turn, log  # no turn: he must not move
-        self.closed = False  # someone needs him for something else
         self.read_outside = self.ever_outside = self.forgot = self.did = False
         self.quoted = False  # what he read out from outside before is still in the question
         self.words_outside = False  # he read something since then, other than what he sees
@@ -306,15 +304,8 @@ class Question:
             process.kill()
 
     def close(self):
-        self.closed = True
         if self.turn:
             self.turn.close()
-
-    def may_move(self, turn):
-        """Let him move for this one, unless another question has come in since."""
-        self.turn = turn
-        if self.closed:
-            turn.close()
 
 
 def skilled(kind):
@@ -847,7 +838,6 @@ if SLEEP != "off":
 
 class Handler(BaseHTTPRequestHandler):
     last_answer = float("-inf")  # when the latest one ended
-    last_call = float("-inf")  # the last "Hey Vector", if nothing in vector_sounds.py listens for that
     stopping = False
 
     def reply_json(self, status, body):
@@ -952,17 +942,10 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, AttributeError) as err:
             return self.fail(400, f"bad request: {err}")
 
-        person, token = content[-1]["text"].rsplit("as Vector:\n", 1)[-1], secrets.token_urlsafe(24)
-        QUESTIONS[token] = Question(person, None, self.note)  # first of all, so that nothing takes hold of him any more
-        try:
-            self.respond(request, model, system, content, echo, unread, person, token)
-        finally:
-            QUESTIONS.pop(token, None)
-
-    def respond(self, request, model, system, content, echo, unread, person, token):
-        started, question = time.monotonic(), QUESTIONS[token]
-        turn = line = None
+        started = time.monotonic()
+        turn, line, token = None, None, secrets.token_urlsafe(24)
         from_vector = bool(system and request.get("stream"))  # not the installer's test question
+        person = content[-1]["text"].rsplit("as Vector:\n", 1)[-1]
         if from_vector:
             system += ABOUT.format(voice=", and everything else in the new one" if SPEAKER else "")
         if EXTRAS == "on":
@@ -972,8 +955,6 @@ class Handler(BaseHTTPRequestHandler):
             system += vector_extras.prompt(CALENDAR)
         if from_vector:  # he is needed for this one, so an earlier question lets go of him
             for earlier in list(QUESTIONS.values()):
-                if earlier is question:  # those after it are newer
-                    break
                 threading.Thread(target=earlier.close, daemon=True).start()
         if ACCESS:  # not waited for, because WirePod takes him anyway
             threading.Thread(target=ACCESS.let_go, daemon=True).start()
@@ -984,13 +965,13 @@ class Handler(BaseHTTPRequestHandler):
             if not order and may_move(system, content):
                 turn = vector_body.Turn(POD, ROBOT, self.note)
                 turn.asked = person
-                question.may_move(turn)
             system += vector_body.CAN_MOVE if turn else vector_body.CANNOT_MOVE
         elif from_vector:
             system += BODY_OFF
         if NIGHT and from_vector:
             NIGHT.wanted()
             system += NIGHT.prompt()
+        QUESTIONS[token] = question = Question(person, turn, self.note)
         # WirePod's own photo, or something he read out before. If they now ask for a thing to be saved, started or
         # changed, that is left out, unless they may mean it: "take a note of that".
         question.unread, wants = unread, WANTS_RE.search(person)
@@ -1015,7 +996,7 @@ class Handler(BaseHTTPRequestHandler):
                 line.close()
             claude.close()
             question.close()
-            QUESTIONS.pop(token, None)
+            del QUESTIONS[token]
             Handler.last_answer = time.monotonic()
             if NIGHT and from_vector:
                 NIGHT.wanted(answered=True)
@@ -1079,18 +1060,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
-def heard_call(event):
-    if 1 in vector_body.unpack(event.get(3, b"")):  # "Hey Vector"
-        Handler.last_call = time.monotonic()
-
-
 def may_chatter(quiet_for, at_night=False):
-    """True if nobody needed Vector for so many seconds, and he isn't supposed to sleep, unless at_night.
-
-    What someone says after "Hey Vector" takes a while to get here. With 0, only a question that is here counts.
-    """
-    now, called = time.monotonic(), max(Handler.last_call, NEWS.called if NEWS else float("-inf"))
-    return (not QUESTIONS and now - Handler.last_answer > quiet_for and (not quiet_for or now - called >= CALLED_SECONDS)
+    """True if nobody needed Vector for so many seconds, and he isn't supposed to sleep, unless at_night."""
+    return (not QUESTIONS and time.monotonic() - Handler.last_answer > quiet_for
             and (at_night or not (NIGHT and NIGHT.quiet())))
 
 
@@ -1212,8 +1184,6 @@ if __name__ == "__main__":
         ACCESS.moves, ACCESS.bar, ACCESS.setting = BODY == "on", BAR == "on", setting
         if sounds:
             ACCESS.speaking = sounds.busy
-        else:
-            ACCESS.listen(["wake_word"], heard_call)
         if CALENDAR:
             ACCESS.events = lambda: vector_extras.events(CALENDAR)
         for module in MODULES:
