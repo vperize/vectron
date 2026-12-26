@@ -51,6 +51,8 @@ class Sounds:
         self.may_speak, self.log = may_speak, log
         self.made, self.said = {}, set()
         self.telling = False  # he is on some news right now
+        self.mouth = threading.Lock()  # a remark and news come from different threads
+        self.heard = False  # whether they may have heard some of what he said last
         self.called = self.spoke = self.hushed = float("-inf")
 
     def start(self):
@@ -118,19 +120,20 @@ class Sounds:
         at_night = news["at_night"]
         try:
             parts = [self.speaker.say(part) for part in vector_voice.sentences([vector_voice.words_in(news["text"])])]
-            if not self._free(at_night):
-                return
-            said = self._say(*parts, at_night=at_night, touch=True)
-            if said:
-                with self.changed:
-                    self._finish(news, said)
-                if said == "dismissed" and self._free(at_night):
-                    self._say(self.speaker.say(random.choice(DISMISSED)), at_night=at_night)
-                return
+            with self.mouth:
+                if not self._free(at_night):
+                    return
+                said = self._say(*parts, at_night=at_night, touch=True)
+                if said:
+                    with self.changed:
+                        self._finish(news, said)
+                    if said == "dismissed" and self._free(at_night):
+                        self._say(self.speaker.say(random.choice(DISMISSED)), at_night=at_night)
+                    return
+                if self.heard:  # or they would hear the start of it again and again
+                    news["tries"] -= 1
             if self._free(at_night):  # nobody called, so he couldn't be reached
                 news["not_before"] = time.monotonic() + 30
-            else:
-                news["tries"] -= 1
         except Exception as err:
             self.log(f"sounds: {type(err).__name__}: {err}")
             news["not_before"] = time.monotonic() + 30
@@ -161,15 +164,16 @@ class Sounds:
                     stream = channel.unary_stream(vector_body.SERVICE + "EventStream", lambda b: b, lambda b: b)
                     wanted = vector_body.pack((1, vector_body.pack((1, b"time_stamped_status"), (1, b"wake_word"))),
                                               (3, b"vector-claude-sounds"))
-                    for raw in stream(wanted, metadata=auth, timeout=1800):
+                    for raw in stream(wanted, metadata=auth, timeout=vector_body.RENEW_SECONDS):
                         trouble = False
                         self._noticed(vector_body.unpack(vector_body.unpack(raw).get(2, b"")))
                 finally:
                     channel.close()
             except Exception as err:  # he may be off, or WirePod may be starting
-                ended = isinstance(err, vector_body.grpc.RpcError) and (
-                    err.code() == vector_body.grpc.StatusCode.DEADLINE_EXCEEDED)
-                if not trouble and not ended:
+                if isinstance(err, vector_body.grpc.RpcError) and (
+                        err.code() == vector_body.grpc.StatusCode.DEADLINE_EXCEEDED):
+                    continue
+                if not trouble:
                     self.log(f"sounds: can't reach him, trying again: {type(err).__name__}")
                     trouble = True
             time.sleep(1 if not trouble else 20)
@@ -183,16 +187,22 @@ class Sounds:
         ready = [text for text in lines or () if text in self.made]
         if not ready or now - self.spoke < PAUSE_SECONDS or not MODES.allows("remark") or not self._free():
             return
-        if self.said.issuperset(ready):  # all of them, so start again
-            self.said.difference_update(ready)
-        text = random.choice([text for text in ready if text not in self.said])
-        self.said.add(text)
-        self.spoke = now
-        if self._say(self.made[text]):
-            self.log("sounds: a remark")
+        if not self.mouth.acquire(blocking=False):  # he is on some news
+            return
+        try:
+            if self.said.issuperset(ready):  # all of them, so start again
+                self.said.difference_update(ready)
+            text = random.choice([text for text in ready if text not in self.said])
+            self.said.add(text)
+            self.spoke = now
+            if self._say(self.made[text]):
+                self.log("sounds: a remark")
+        finally:
+            self.mouth.release()
 
     def _say(self, *sounds, at_night=False, touch=False):
         """True if he said it all, "dismissed" if he was touched to make him stop. That only counts with touch."""
+        self.heard = False
         line = vector_voice.Line(self.pod, self.robot, self.volume, self.log, touch=touch)
         try:
             if line.connected.wait(3) and not line.broken and self.may_speak(QUIET_SECONDS, at_night):
@@ -205,5 +215,6 @@ class Sounds:
         except vector_voice.VoiceError as err:
             self.log(f"sounds: {err}")
         finally:
+            self.heard = line.heard
             line.close()
         return False

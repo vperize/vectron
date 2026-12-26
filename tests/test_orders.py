@@ -1,6 +1,7 @@
 """Stand down, hibernate, and what a touch or a lift does. No robot, no WirePod and no Claude."""
 import datetime
 import http.client
+import io
 import json
 import os
 import threading
@@ -111,6 +112,62 @@ class Asked(unittest.TestCase):
         self.assertIsNone(vector_modes.MODES.expected())
 
 
+class Called(unittest.TestCase):
+    """Between "Hey Vector" and the question that follows, nothing else may take hold of him."""
+
+    def test_no_news_yet(self):
+        long_ago = time.monotonic() - 100
+        with mock.patch.object(bridge, "NEWS", None), mock.patch.multiple(bridge.Handler, last_answer=long_ago, last_call=long_ago):
+            self.assertTrue(bridge.may_chatter(5))
+            bridge.heard_call({3: vector_body.pack((2, b""))})  # his listening is over
+            self.assertTrue(bridge.may_chatter(5))
+            bridge.heard_call({3: vector_body.pack((1, b""))})
+            self.assertFalse(bridge.may_chatter(5))
+            self.assertTrue(bridge.may_chatter(0))
+            bridge.Handler.last_call = long_ago
+            bridge.NEWS = types.SimpleNamespace(called=time.monotonic() - 10)
+            self.assertFalse(bridge.may_chatter(5))
+
+    def test_the_question_counts_before_he_is_let_go(self):
+        there, access = [], mock.Mock()
+        access.let_go.side_effect = lambda: there.append(len(bridge.QUESTIONS))
+        with mock.patch.object(bridge, "ACCESS", access):
+            Asked.ask(self, "stand down")
+        self.assertEqual(there, [1])
+        self.assertEqual(bridge.QUESTIONS, {})
+
+    def test_no_question_is_left_behind(self):
+        handler = bridge.Handler.__new__(bridge.Handler)
+        with mock.patch.object(bridge.Handler, "respond", side_effect=OSError), mock.patch.object(handler, "from_here", lambda: True, create=True):
+            body = json.dumps({"messages": [{"role": "user", "content": "hello"}]}).encode()
+            handler.path, handler.rfile = "/v1/chat/completions", io.BytesIO(body)
+            handler.headers = {"Authorization": "Bearer " + "k" * 32, "Content-Length": len(body)}
+            with self.assertRaises(OSError):
+                handler.do_POST()
+        self.assertEqual(bridge.QUESTIONS, {})
+
+    def test_another_question_while_this_one_is_prepared(self):
+        for closed in True, False:
+            question, turn = bridge.Question("turn around", None, quiet), mock.Mock()
+            if closed:
+                question.close()
+            question.may_move(turn)
+            self.assertEqual(turn.close.called, closed)
+
+    def test_called_while_he_is_taken_hold_of(self):
+        for answers, had in (([True, False], False), ([True, True], True)):
+            turn = mock.Mock(lifted=threading.Event())
+            turn.run.return_value = [{"text": "Battery full"}]
+            access = vector_skills.Access("", "", None, lambda seconds: answers.pop(0), None, quiet)
+            with mock.patch.object(vector_body, "Turn", return_value=turn):
+                try:
+                    with access.body():
+                        self.assertTrue(had)
+                except vector_body.BodyError:
+                    self.assertFalse(had)
+            turn.close.assert_called_once()
+
+
 class Hibernate(unittest.TestCase):
     def tearDown(self):
         if os.path.exists(vector_sleep.SAVED_FILE):
@@ -152,6 +209,23 @@ class Hibernate(unittest.TestCase):
             with mock.patch.object(vector_sleep.Night, "hibernate", lambda he: he.change("this", "now")):
                 self.assertEqual(self.at(clock), until)
 
+    def test_back_to_bed_after_getting_up_early(self):
+        """At ten past six, hibernate meant until half past five tomorrow, and go to sleep now meant staying up."""
+        class Clock(datetime.datetime):
+            @classmethod
+            def now(cls, zone=None):
+                return cls.moment
+        for again in lambda: he.hibernate(), lambda: he.change("this", "now"):
+            self.tearDown()
+            Clock.moment = datetime.datetime(2026, 12, 25, 23)
+            with mock.patch.object(vector_sleep.datetime, "datetime", Clock):
+                he = night()
+                he.change("this", awake_from="05:30")
+                Clock.moment = datetime.datetime(2026, 12, 26, 6, 10)
+                self.assertFalse(he._time_to_sleep())
+                again()
+                self.assertTrue(he._time_to_sleep())
+                self.assertEqual(he.tonight(Clock.moment)[1], datetime.datetime(2026, 12, 26, 7))
 
     def test_new_hours_told_during_a_nap(self):
         """That is more than the end of the nap, so he may not say that nothing else has changed."""
@@ -268,6 +342,57 @@ class News(unittest.TestCase):
         self.assertEqual(self.pass_on(he), ["Two."])
         he.news[0]["not_before"] = 0
         self.assertEqual(self.pass_on(he), ["One."])
+
+    def test_broken_off_after_he_was_heard(self):
+        """Otherwise they would hear the start of it every half minute, all day."""
+        for heard, times in (True, 3), (False, 5):
+            he = self.sounds()
+            he.announce("The job is done.")
+            for _ in range(5):
+                with mock.patch.object(he, "_say", side_effect=lambda *_, **more: setattr(he, "heard", heard) or False) as say:
+                    self.pass_on(he)
+                times -= say.call_count
+                for news in he.news:
+                    news["not_before"] = 0
+            self.assertEqual(times, 0)
+            self.assertEqual(len(he.news), not heard)
+
+    def test_heard_or_not(self):
+        """What he can't start on is no try, because nobody heard anything."""
+        line = vector_voice.Line.__new__(vector_voice.Line)
+        line.log, line.volume, line.interrupted, line.replies = quiet, 100, threading.Event(), mock.Mock()
+        line.replies.empty.side_effect = lambda: True
+        for finished, heard in (False, False), (True, True):
+            line.broken = line.heard = False
+            line._send, line.replies.get.return_value = quiet, finished
+            try:
+                line._play(b"\0" * 100)
+            except vector_voice.VoiceError:
+                self.assertFalse(finished)
+            self.assertEqual(line.heard, heard)
+
+    def test_one_mouth(self):
+        """A stroke while he tells the news could bring a remark on top of it."""
+        he = self.sounds()
+        he.made = {text: b"" for text in vector_sounds.STROKED}
+        name = vector_body.pack((1, vector_body.pack((1, vector_body.pack((1, b"Petting"))))))
+        stroke = {1: name}
+        speaking, over = threading.Event(), threading.Event()
+
+        def say(*sounds, **more):
+            speaking.set()
+            return over.wait(5)
+        with mock.patch.object(he, "_say", side_effect=say) as said:
+            he.announce("The job is done.")
+            teller = threading.Thread(target=self.pass_on, args=(he,), daemon=True)
+            teller.start()
+            self.assertTrue(speaking.wait(5))
+            he._noticed(stroke)
+            self.assertEqual(said.call_count, 1)
+            over.set()
+            teller.join(5)
+            he._noticed(stroke)
+            self.assertEqual(said.call_count, 2)
 
     def test_whoever_waits_is_told(self):
         he = self.sounds()

@@ -105,6 +105,11 @@ class Night:
             return self.once[:2]
         return self.usual(now)
 
+    def _ahead(self, now):
+        """tonight(), but if he was told to get up early and has, the usual end counts again. He may go back to bed."""
+        night = self.tonight(now)
+        return night if night and night[1] > now else self.usual(now)
+
     def change(self, night, asleep_from=None, awake_from=None):
         """What the bedtime tool does. Returns text for Claude."""
         now = datetime.datetime.now().replace(second=0, microsecond=0)
@@ -140,7 +145,7 @@ class Night:
     def hibernate(self):
         """Go to the charger and sleep: until the morning if that is near enough, otherwise for a nap. Returns what he says."""
         now = datetime.datetime.now()
-        night = self.tonight(now)
+        night = self._ahead(now)
         if night and night[1] - now <= MOST_HOURS * datetime.timedelta(hours=1):
             until = night[1]
         else:
@@ -158,7 +163,7 @@ class Night:
 
     def _one_night(self, now, asleep_from, awake_from):
         usual = self.usual(now) or (at_time(now, "22:00"), at_time(now, "22:00") + 9 * datetime.timedelta(hours=1))
-        start, end = self.tonight(now) or usual
+        start, end = self._ahead(now) or usual
         if asleep_from == "now":
             start = now
         elif asleep_from == "never":
@@ -307,7 +312,7 @@ class Night:
             wanted = vector_body.pack((1, vector_body.pack((1, b"robot_state"), (1, b"wake_word"))),
                                       (3, b"vector-claude-sleep"))
             looked, usual, touches = float("-inf"), None, 0
-            for raw in events(wanted, metadata=auth, timeout=600):
+            for raw in vector_body.lively(events(wanted, metadata=auth, timeout=600)):
                 event, now = vector_body.unpack(vector_body.unpack(raw).get(2, b"")), time.monotonic()
                 if 1 in vector_body.unpack(event.get(3, b"")):  # "Hey Vector"
                     self.wanted()
