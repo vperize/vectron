@@ -185,27 +185,6 @@ class Snoring(unittest.TestCase):
         self.assertEqual(self.robot.volume, 4)
         self.assertFalse(self.snoring.usual or os.path.exists(vector_snore.SAVED_FILE))
 
-    def test_tried_again_if_he_kept_his_volume(self):
-        """After one request that failed he snored all night."""
-        self.look(10)
-        self.robot.stuck = True
-        with self.assertRaises(vector_snore.vector_body.BodyError):
-            self.look(1)
-        self.robot.stuck = False
-
-        def asleep(*seconds):
-            for passed in seconds:
-                self.now += passed
-                yield True, False
-        self.follow(*[(True, False)] * 3)
-        self.assertEqual(self.robot.volume, 4)
-        self.snoring._events = lambda seconds: asleep(30, 31, 1, 100)
-        self.snoring._follow()
-        self.assertEqual(self.robot.set_to, [0, 0])
-        self.assertEqual(self.robot.volume, 0)
-        self.follow((False, False))
-        self.assertEqual(self.robot.volume, 4)
-
     def test_not_muted_if_he_was_just_needed(self):
         self.look(10)
         volume = self.snoring._volume

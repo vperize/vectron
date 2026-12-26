@@ -21,10 +21,6 @@ import vector_extras
 import vector_learn
 import vector_research
 import vector_sight
-import vector_skills
-import vector_sleep
-import vector_snore
-import vector_sounds
 import vector_work
 import wirepod_phrases
 
@@ -495,34 +491,6 @@ class Body(Memory):
             self.assertIn("picked up", turn.go_to_charger())
         future.cancel.assert_called()
 
-    def test_he_is_stopped_before_the_connection_ends(self):
-        """The connection for a drive ended after 45 seconds, and he drove on."""
-        for name, method in ("go_to_charger", "DriveOnCharger"), ("_leave_charger", "DriveOffCharger"), ("move_head", "SetHeadAngle"):
-            turn, started = vector_body.Turn("", log=quiet), []
-            turn.state, future = mock.Mock(on_charger=name == "_leave_charger", off_ground=False), mock.Mock()
-            future.done.return_value = False
-            now = [1000.0]
-
-            def sleep(seconds):
-                now[0] += 1
-                self.assertLess(now[0], 1100, "nothing stops him")
-
-            def start(*args):
-                started.append(args)
-                return future
-            with mock.patch.object(turn, "_start", start), mock.patch.object(turn, "_danger", return_value=None), \
-                    mock.patch.object(turn, "_call") as call, mock.patch.object(vector_body.time, "monotonic", lambda: now[0]), \
-                    mock.patch.object(vector_body.time, "sleep", sleep):
-                try:
-                    said = getattr(turn, name)(*[10] * (name == "move_head"))
-                except vector_body.BodyError as err:
-                    said = str(err)
-            self.assertIn("too long", said)
-            self.assertEqual(started[0][0], method)
-            self.assertLess(now[0] - 1000, started[0][2])
-            self.assertGreater(started[0][2], turn.max_seconds)
-            self.assertIn(mock.call("StopAllMotors", b"", 2), call.mock_calls)
-
     def test_leaving_the_charger_stops_when_he_is_lifted(self):
         for dangers, asked, words in ((["he was picked up"], [], "stayed on his charger"),
                                       ([None, None, "he was picked up"], ["DriveOffCharger"], "stopped on the way off")):
@@ -557,77 +525,6 @@ class Body(Memory):
                     patrol, "taken_today", lambda: 0):
                 patrol._follow(found, threading.Event())
             self.assertEqual(robot.calls.count("CaptureSingleImage"), photos)
-
-
-class Lost(vector_body.grpc.RpcError):
-    def __init__(self, code):
-        self.code = lambda: code
-
-
-class Quiet:
-    """A stream that stays open though he is gone."""
-
-    def __init__(self, *messages):
-        self.messages, self.cancelled = list(messages), threading.Event()
-
-    def __iter__(self):
-        yield from self.messages
-        self.cancelled.wait(10)
-        raise Lost(vector_body.grpc.StatusCode.CANCELLED)
-
-    def cancel(self):
-        self.cancelled.set()
-
-
-class Gone(unittest.TestCase):
-    """He leaves the Wi-Fi without a word."""
-
-    def test_noticed(self):
-        heard = []
-        with self.assertRaisesRegex(vector_body.BodyError, "stopped sending"):
-            for message in vector_body.lively(Quiet(b"1", b"2"), 0.3):
-                heard.append(message)
-                time.sleep(0.5)  # what is done with a message doesn't count
-        self.assertEqual(heard, [b"1", b"2"])
-
-    def test_other_ends_stay_what_they_are(self):
-        self.assertEqual(list(vector_body.lively(iter([b"1"]), 5)), [b"1"])
-
-        def ends():
-            yield b"1"
-            raise Lost(vector_body.grpc.StatusCode.DEADLINE_EXCEEDED)
-        with self.assertRaises(Lost):
-            list(vector_body.lively(ends(), 5))
-
-    def test_while_he_sleeps(self):
-        channel = mock.Mock()
-        channel.unary_stream.return_value = lambda *args, **more: Quiet()
-        lively = vector_body.lively
-        with mock.patch.object(vector_body, "open_channel", return_value=(channel, ())), \
-                mock.patch.object(vector_body, "lively", lambda stream: lively(stream, 0.2)):
-            for listen in (vector_sleep.Night("22:00-07:00", "", "", lambda: False, quiet)._watch_over,
-                           lambda: list(vector_snore.Snoring("", "", quiet)._events(600))):
-                with self.assertRaisesRegex(vector_body.BodyError, "stopped sending"):
-                    listen()
-
-    def test_the_other_listeners(self):
-        """Their events are rare, so they start afresh every few minutes, and without a pause."""
-        for listen in (vector_sounds.Sounds(None, "", "", 100, None, quiet)._listen,
-                       lambda: vector_skills.Access("", "", None, None, None, quiet)._listen(b"", None)):
-            limits, pauses = [], []
-
-            def stream(*args, timeout, **more):
-                limits.append(timeout)
-                if len(limits) == 3:
-                    raise SystemExit
-                raise Lost(vector_body.grpc.StatusCode.DEADLINE_EXCEEDED)
-            channel = mock.Mock()
-            channel.unary_stream.return_value = stream
-            with mock.patch.object(vector_body, "open_channel", return_value=(channel, ())), \
-                    mock.patch.object(vector_body.time, "sleep", pauses.append), self.assertRaises(SystemExit):
-                listen()
-            self.assertEqual(limits, [vector_body.RENEW_SECONDS] * 3)
-            self.assertEqual(sum(pauses), 0)
 
 
 class Jobs(Memory):

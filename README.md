@@ -3,6 +3,8 @@
 <p align="center"><b>A custom Vector robot, built on WirePod.</b><br>
 He has a villain's voice and Claude to think with, and he runs from your own Windows PC.</p>
 
+<p align="center"><a href="https://scorecard.dev/viewer/?uri=github.com/vperize/vectron"><img src="https://api.scorecard.dev/projects/github.com/vperize/vectron/badge" alt="OpenSSF Scorecard: how well this repository follows security practices, out of 10"></a></p>
+
 <p align="center">
 <a href="#what-he-can-do">What he can do</a> ·
 <a href="#how-it-works">How it works</a> ·

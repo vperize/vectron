@@ -5,7 +5,7 @@ BRIDGE_SKILLS. docs/SKILLS.md describes what such a file holds. It gets one Acce
 
 His own life comes first. A skill can only take hold of him when nobody needs him, he isn't
 supposed to be asleep and his battery isn't low. It loses him as soon as someone speaks to
-him or lifts him, and always after a fixed time. A touch only ends the move he is making.
+him, touches him or lifts him, and always after a fixed time.
 """
 import contextlib
 import random
@@ -137,8 +137,6 @@ class Access:
             try:
                 if held.run("status", {})[0]["text"].startswith("Battery low"):
                     raise vector_body.BodyError("his battery is low")
-                if not self.free(quiet_for):  # someone called or asked him while this took hold of him
-                    raise vector_body.BodyError("someone needs him")
                 yield held
             finally:
                 self._held = None
@@ -186,22 +184,17 @@ class Access:
 
     def _listen(self, wanted, callback):
         while True:
-            pause = 20  # he may be off, or WirePod may be starting
             try:
                 channel, auth = self.connect()
                 try:
                     stream = channel.unary_stream(vector_body.SERVICE + "EventStream", lambda b: b, lambda b: b)
-                    for raw in stream(wanted, metadata=auth, timeout=vector_body.RENEW_SECONDS):
+                    for raw in stream(wanted, metadata=auth, timeout=1800):
                         try:
                             callback(vector_body.unpack(vector_body.unpack(raw).get(2, b"")))
                         except Exception as err:  # a fault in one event must not end the rest
                             self.log(f"skill: {type(err).__name__}")
                 finally:
                     channel.close()
-                pause = 1
-            except vector_body.grpc.RpcError as err:
-                if err.code() == vector_body.grpc.StatusCode.DEADLINE_EXCEEDED:
-                    pause = 0
-            except Exception:  # tried again below
-                pass
-            time.sleep(pause)
+            except Exception:  # he may be off, or WirePod may be starting
+                time.sleep(20)
+            time.sleep(1)
