@@ -96,7 +96,7 @@ Run the script again with what you want to add:
 | --- | --- |
 | `-Body on` | Driving, looking around, and gestures with his news |
 | `-Sounds on` | Remarks when he is stroked or picked up |
-| `-Skills work,sight,cube,research,alerts,briefing` | Notes and jobs, camera, cube, papers, reminders, Threat Assessment. Name the ones you want |
+| `-Skills work,sight,cube,research,alerts,briefing,battery` | Notes and jobs, camera, cube, papers, reminders, Threat Assessment, battery record. Name the ones you want |
 | `-Town 'Leeds, UK'`, `-Topics 'stroke, sleep apnoea'` | The weather, and a new paper on up to three topics in turn, in the Threat Assessment |
 | `-Calendar` | Asks for a private calendar link he may read |
 | `-Sleep 22:00-07:00` | Sleeping hours, and "hibernate". He gives no news then, even if he stays up. Ten minutes after he falls asleep he is muted until he wakes. If the PC goes off meanwhile, he stays silent until it is back |
@@ -104,6 +104,9 @@ Run the script again with what you want to add:
 | `-Learn off` | He stops learning about you |
 | `-Bar off` | No red bar on the screen while a job runs |
 | `-Remove` | Removes it all, except your notes, what jobs made, and backups of files they changed |
+
+**Did he go quiet?** With the skill `battery`, `%LOCALAPPDATA%\VectorClaude\battery.log` says when he left his charger, how
+his battery was, and what was last seen of him. It only knows what happened while the PC was awake.
 
 <details>
 <summary><b>Let him work on a folder, or hear more phrases</b></summary>
@@ -157,7 +160,8 @@ WirePod answers some phrases itself. `src/wirepod_phrases.py` lets more of them 
   change his memory. He can save the papers he found, and note or work on what he read out before if you then ask for that.
 - What he hears stays in memory. Only this goes to disk, in `%LOCALAPPDATA%\VectorClaude` and your notes folder: what you ask
   him to note, remember or work on, a short profile of you that you can read, change or switch off, the words of his latest
-  Threat Assessment, and for a week which things he saw where. He keeps no photos.
+  Threat Assessment, for a week which things he saw where, and for two weeks when he was on his charger or lifted off it, if
+  you want that record. He keeps no photos.
 - He stops at edges and obstacles, and when touched or lifted, as far as his sensors notice. The floor is still the safest
   place for him.
 
@@ -194,7 +198,7 @@ never use one person's plan to serve others.
 | | Real robot | Simulated robot |
 | --- | :-: | :-: |
 | Talking, voice, driving, notes and jobs | ✅ | ✅ |
-| Sleeping hours, muted snoring, news of finished jobs, Threat Assessment | partly | ✅ |
+| Sleeping hours, muted snoring, news of finished jobs, Threat Assessment, battery record | partly | ✅ |
 | Camera, patrol, cube, papers, reminders | not yet | ✅ |
 
 GitHub also runs the [tests](tests) on Linux and Windows for every change.

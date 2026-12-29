@@ -47,9 +47,10 @@ $out = Setup
 $env:GITHUB_ACTIONS = 'true'
 Check 'it refuses administrator rights' ($code -eq 1 -and $out -match 'administrator rights' -and -not (Test-Path -LiteralPath $folder))
 
-$out = Setup -Extras on -Skills 'work,sight,cube,research,alerts,briefing' -Body on -Town 'Leeds, UK'
+$out = Setup -Extras on -Skills 'work,sight,cube,research,alerts,briefing,battery' -Body on -Town 'Leeds, UK'
 Check 'it installs and answers' ($code -eq 0 -and $out -match 'Hello from the stand-in')
 Check 'it knows the town' ((Saved).BRIDGE_TOWN -eq 'Leeds, UK')
+Check 'it keeps a record of his battery' (Test-Path -LiteralPath (Join-Path $folder 'battery.log'))
 Check 'it starts at sign-in' (Test-Path -LiteralPath $shortcut)
 $key = (Saved).BRIDGE_KEY
 
