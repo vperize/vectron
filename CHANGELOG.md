@@ -2,6 +2,11 @@
 
 For the people who use him. Run the setup script again to update; your settings stay.
 
+## 1.1.0
+
+- New skill `battery`: a record of his battery and of when he leaves his charger, so you can see why he went quiet. It is off
+  until you add it to `-Skills`
+
 ## 1.0.0
 
 The first public version.

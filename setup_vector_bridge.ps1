@@ -31,6 +31,8 @@
 #                         shows a thin red bar on the screen while a job or vector-run is busy
 #                  briefing  his Threat Assessment, a report on your day, once each morning and
 #                         when you say "status report"
+#                  battery  keeps a record of his battery and of when he leaves his charger, to
+#                         see later why he went quiet. It is battery.log in %LOCALAPPDATA%\VectorClaude
 #   -Town 'Leeds, UK'  your town, for the weather in that report ('': the one he was asked to remember)
 #   -Topics 'sleep apnoea, stroke'  what new papers it looks for, three at most ('': none). AND, OR,
 #                      brackets and \"whole phrases\", with those backslashes, work too
@@ -164,7 +166,7 @@ if ($Remove) {
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 1
     Save-FinishedJobs
-    $names = @('vector_*.py', 'wirepod-errors-*.log', '*.new' | ForEach-Object { Get-ChildItem -LiteralPath $Folder -Filter $_ -Name -ErrorAction SilentlyContinue }) + 'vector-run.exe', 'bridge.log', 'bridge.old.log', 'sleep.json', 'volume.json', 'sight.json', 'work.json', 'briefing.json', 'jobs', 'research', 'memory.json', 'about_me.md', 'about_me.old.md', 'recent_chats.jsonl', 'voice', '__pycache__'
+    $names = @('vector_*.py', 'wirepod-errors-*.log', '*.new' | ForEach-Object { Get-ChildItem -LiteralPath $Folder -Filter $_ -Name -ErrorAction SilentlyContinue }) + 'vector-run.exe', 'bridge.log', 'bridge.old.log', 'sleep.json', 'volume.json', 'sight.json', 'work.json', 'briefing.json', 'battery.log', 'jobs', 'research', 'memory.json', 'about_me.md', 'about_me.old.md', 'recent_chats.jsonl', 'voice', '__pycache__'
     # What he knows about you goes first, and one file that is in use doesn't keep the rest.
     $files = @($ConfigFile) + ($names | ForEach-Object { Join-Path $Folder $_ }) + @((Get-ShortcutPath), $Bridge, (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\vector-run.exe'), $Venv)
     foreach ($file in $files) {
