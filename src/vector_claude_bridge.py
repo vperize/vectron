@@ -25,6 +25,8 @@ to this file; an environment variable wins):
   BRIDGE_CALENDAR a private calendar link (iCal format) he may read, with extras on
   BRIDGE_BODY     default "off"; "on" lets Claude drive, turn and look around.
                   Needs vector_body.py next to this file and pip install grpcio
+  BRIDGE_RETURN   default "off"; "on" has him drive back to his charger after a question that
+                  took him off it. Needs vector_skills.py too
   BRIDGE_VOICE    default "off"; the name of a voice in vector_voice.py gives him that
                   voice. Needs that file, vector_body.py and a downloaded model
   BRIDGE_SLEEP    default "off"; hours such as 22:00-07:00 have him on his charger and
@@ -60,6 +62,7 @@ import re
 import secrets
 import shutil
 import socket
+import string
 import subprocess
 import sys
 import tempfile
@@ -101,6 +104,7 @@ VOICE = setting("BRIDGE_VOICE", "off")
 VOLUME = int(setting("BRIDGE_VOLUME", "100"))
 SLEEP = setting("BRIDGE_SLEEP", "off")
 SOUNDS = setting("BRIDGE_SOUNDS", "off")
+RETURN = BODY == "on" and setting("BRIDGE_RETURN", "off") == "on"
 BAR = setting("BRIDGE_BAR", "on")
 SKILLS = [name.strip() for name in setting("BRIDGE_SKILLS").split(",") if name.strip()]
 POD = setting("BRIDGE_POD", "http://127.0.0.1:8080").rstrip("/")
@@ -163,7 +167,6 @@ AFRESH = ("\n\nYou looked something up first a moment ago, and after that nothin
           "looking up anything before it. If it can't be done without that, tell them to ask for the two things one by one.")
 ANIMATIONS = {"happy", "veryHappy", "sad", "verySad", "angry", "frustrated", "dartingEyes", "confused",
               "thinking", "celebrate", "love"}
-SAID_RE = re.compile(r"\{\{said\|\|(.*?)\}\} ?\.?", re.S)  # see perform() in vector_voice.py
 # WirePod ends a sentence at each of these, even inside a command, so there they are sent as look-alikes.
 DISGUISES = {".": "\u2024", "!": "\uff01", "?": "\uff1f", "AI": "A\u2060I"}  # it writes AI as "A. I."
 SENTENCE_END_RE = re.compile(r"""[.!?]+["')\]]*(?=\s|$)""")
@@ -180,8 +183,9 @@ if EXTRAS == "on":
     import vector_extras
     import vector_learn
 MODULES, ACCESS = [], None  # the skills, and what they may do with him
-if SKILLS:
+if SKILLS or RETURN:
     import vector_skills
+if SKILLS:
     MODULES = [importlib.import_module("vector_" + name) for name in SKILLS]
 REPORTS = {}  # what skills do for an order of their own: name -> a function that returns what he says
 for module in MODULES:
@@ -322,17 +326,34 @@ def skilled(kind):
     return {name for module in MODULES for name in getattr(module, kind, ())}
 
 
+def swap_commands(text, opening, swap):
+    """Put swap(what is inside) in the place of each {{command}}.
+
+    Not with a pattern: over a long text full of "{{", that could take hours, and nothing else would run meanwhile.
+    """
+    *parts, rest = text.split("}}")
+    done = []
+    for part in parts:
+        before, found, inside = part.partition(opening)
+        done.append(before + swap(inside) if found else part + "}}")
+    return "".join(done) + rest
+
+
 def as_said(text):
     """What WirePod remembers of an answer -> the words he said."""
-    if "{{said||" in text:  # he said this in his own voice
-        text = re.sub(r"(\s*\.)+$", "", SAID_RE.sub(r"\1", text))
+    if "{{said||" in text:  # he said this in his own voice, see perform() in vector_voice.py
+        text = swap_commands(text, "{{said||", lambda words: words + "\0")
+        for end in "\0 .", "\0 ", "\0.", "\0":
+            text = text.replace(end, "")
+        text = text.rstrip(string.whitespace + ".")
         for mark, disguise in DISGUISES.items():
             text = text.replace(disguise, mark)
     return " ".join(text.split())  # one line each, so nothing in it can look like another turn
 
 
 def letters(text):
-    return re.sub(r"[\W_]", "", as_said(COMMAND_RE.sub(lambda found: found[0] if found[1].startswith("said||") else "", text))).lower()
+    spoken = swap_commands(text, "{{", lambda inside: f"{{{{{inside}}}}}" if inside.startswith("said||") else "")
+    return re.sub(r"[\W_]", "", as_said(spoken)).lower()
 
 
 def note_outside(sent):
@@ -985,7 +1006,7 @@ class Handler(BaseHTTPRequestHandler):
                 turn = vector_body.Turn(POD, ROBOT, self.note)
                 turn.asked = person
                 question.may_move(turn)
-            system += vector_body.CAN_MOVE if turn else vector_body.CANNOT_MOVE
+            system += vector_body.CAN_MOVE + (vector_body.COMES_BACK if RETURN else "") if turn else vector_body.CANNOT_MOVE
         elif from_vector:
             system += BODY_OFF
         if NIGHT and from_vector:
@@ -1017,6 +1038,8 @@ class Handler(BaseHTTPRequestHandler):
             question.close()
             QUESTIONS.pop(token, None)
             Handler.last_answer = time.monotonic()
+            if RETURN and ACCESS and turn and turn.away():
+                ACCESS.bring_home()
             if NIGHT and from_vector:
                 NIGHT.wanted(answered=True)
             if from_vector and (question.ever_outside or question.quoted):
@@ -1199,14 +1222,14 @@ if __name__ == "__main__":
     if EXTRAS == "on":  # nobody knows any more which of his earlier answers were made of what others wrote
         threading.Thread(target=clear_history, args=(log, "because this program started again"), daemon=True).start()
     sounds = None
-    if SPEAKER and (SOUNDS == "on" or SKILLS or NIGHT):
+    if SPEAKER and (SOUNDS == "on" or SKILLS or NIGHT or RETURN):
         import vector_sounds
         sounds = vector_sounds.Sounds(SPEAKER, POD, ROBOT, VOLUME, may_chatter, log, remarks=SOUNDS == "on")
         sounds.start()
         NEWS = sounds
         if NIGHT:
             NIGHT.say = sounds.announce
-    if SKILLS:
+    if SKILLS or RETURN:
         ACCESS = vector_skills.Access(POD, ROBOT, sounds.announce if sounds else lambda text, wait=False, within=None, **more: False,
                                       may_chatter, ask_once, log, lambda: bool(NIGHT and NIGHT.quiet()))
         ACCESS.moves, ACCESS.bar, ACCESS.setting = BODY == "on", BAR == "on", setting

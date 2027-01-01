@@ -118,6 +118,22 @@ class Outside(Memory):
         for text, wants in {"thanks": False, "and tomorrow": False, "take a note of that": True, "start a job": True}.items():
             self.assertEqual(bool(bridge.WANTS_RE.search(text)), wants, text)
 
+    def test_what_he_said_is_found_in_his_answers(self):
+        for sent, said in {"{{said||Hello\u2024}} . ": "Hello.", "{{said||One}} {{said||two}}. Three . .": "Onetwo Three",
+                           "{{playAnimationWI||happy}} {{said||Hi}}": "{{playAnimationWI||happy}} Hi", "a }} {{said||b}} }}": "a }} b}}",
+                           "{{said||never closed": "{{said||never closed", "Just text . .": "Just text . ."}.items():
+            self.assertEqual(bridge.as_said(sent), said, sent)
+        self.assertEqual(bridge.letters("{{playAnimationWI||happy}} {{said||Hi, you\u2024}} . "), "hiyou")
+
+    def test_long_nonsense_does_not_stop_him(self):
+        """These took time with the square of the length: hours for the longest question he accepts."""
+        for nonsense in "{{", "{{said||", ".", " .", " ", "}}", "{{said||a}}":
+            text = "{{said||a}}" + nonsense * (100_000 // len(nonsense)) + "x"
+            started = time.monotonic()
+            bridge.letters(text)
+            bridge.convert([{"role": "user", "content": text}])
+            self.assertLess(time.monotonic() - started, 5, nonsense)
+
     def test_no_driving_after_reading(self):
         question = ask("look around")
         question.turn = mock.Mock(**{"run.return_value": []})

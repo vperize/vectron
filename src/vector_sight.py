@@ -349,6 +349,7 @@ class Patrol:
                 raise SightError(f"you have taken {PHOTOS_A_DAY} photos today, which is the limit")
             self.until = time.monotonic() + minutes * 60
             self.ended, self.forgotten = threading.Event(), False
+        self.vector.stay_out()
         threading.Thread(target=self._run, args=(self.ended,), daemon=True).start()
         return (f"You set off as soon as you have answered, and take photos for up to {minutes} minutes. Remind them in a few "
                 "words to put patient papers and screens out of sight, because the photos go online to Claude. They can say: "

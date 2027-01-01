@@ -174,6 +174,7 @@ class Snoring:
         """Ask Vector himself, by name rather than by number, because the numbers differ between his versions."""
         host, token, cert, name = vector_body.find_robot(self.pod, self.robot)
         context = ssl.create_default_context(cadata=cert.decode())
+        context.minimum_version = ssl.TLSVersion.TLSv1_2  # as Python does by itself since 3.10
         context.verify_flags &= ~ssl.VERIFY_X509_STRICT  # his certificate is simpler than Python 3.13 asks for
         address, port = host.rsplit(":", 1)
         with socket.create_connection((address, int(port)), timeout=5) as plain:

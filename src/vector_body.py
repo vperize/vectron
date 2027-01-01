@@ -38,6 +38,7 @@ MAX_SECONDS = 60
 OBSTACLE_MM = 70
 STALE_SECONDS = 1.0
 RENEW_SECONDS = 300  # how long to listen for rare events in one go, because then nothing shows that he is gone
+ASKED_HOME_SECONDS = 45  # for his charger while someone waits for an answer. See Access.bring_home() in vector_skills.py for more
 LOST_SECONDS = 10  # without any sensor update he has left the Wi-Fi, and nothing else shows that
 
 PICKED_UP, FALLING, ON_CHARGER, CHARGING, CLIFF, HELD = 0x8, 0x20, 0x1000, 0x2000, 0x4000, 0x10000
@@ -233,6 +234,7 @@ class Turn:
         self.granted, self.release = threading.Event(), threading.Event()
         self.updated = threading.Condition()
         self.actions, self.total_cm, self.tag = 0, 0.0, FIRST_TAG
+        self.belongs_home = False  # he left his charger for this, or was asked to go there
         self.deadline = 0.0
 
     # Connection and control
@@ -310,6 +312,10 @@ class Turn:
                 self.channel.close()
                 self.channel = None
 
+    def away(self):
+        """True if he should still go to his charger, as far as his last sensor update tells."""
+        return bool(self.belongs_home and self.state and not self.state.on_charger and not self.lifted.is_set())
+
     # Moving safely
 
     def _danger(self, forward=False, wheels=True):
@@ -378,6 +384,7 @@ class Turn:
         reason = self._danger(wheels=False)
         if reason:
             raise BodyError(f"he stayed on his charger: {reason}")
+        self.belongs_home = True
         future = self._start_move("DriveOffCharger")
         reason = self._until_done(future, 20, wheels=False)
         if reason:
@@ -488,13 +495,15 @@ class Turn:
     def _crimson(self):
         self._call("SetEyeColor", pack((1, 0.98), (2, 1.0)))
 
-    def go_to_charger(self):
+    def go_to_charger(self, seconds=ASKED_HOME_SECONDS):
+        """Edges are left to his own reflex on the way: his charger can look like one, so he ignores them himself while he backs on."""
         if self.state.on_charger:
             return "He is already on his charger."
+        self.belongs_home = True
         reason = self._danger()
         if reason:
             return f"He did not set off for his charger: {reason}."
-        reason = self._until_done(self._start_move("DriveOnCharger"), 45)
+        reason = self._until_done(self._start_move("DriveOnCharger"), min(float(seconds), self.max_seconds), wheels=False)
         if reason:
             return f"Stopped on the way to his charger: {reason}."
         after = self._wait_state(time.monotonic(), 1) or self.state
@@ -580,6 +589,9 @@ CAN_MOVE = (
     "after moving before you describe the view. To find something, look, turn 60 degrees and look again, up to five "
     "times, before you give up. Then say briefly what happened. If a tool says you stopped "
     "early, say so and don't push on past an edge, an obstacle or a person's touch.")
+COMES_BACK = (
+    " If this takes you off your charger, you drive back by yourself right after you have answered, and you go on looking for it "
+    "if go_to_charger ran out of time. So only use go_to_charger if they ask for it.")
 CANNOT_MOVE = (
     "\n\nYou can't drive, turn or move your head in this kind of conversation. If the person asks you to, "
     "tell them to say hey Vector and then give the whole request in one go.")

@@ -95,6 +95,7 @@ Run the script again with what you want to add:
 | Add | You get |
 | --- | --- |
 | `-Body on` | Driving, looking around, and gestures with his news |
+| `-Return on` | If you ask him to move while he is on his charger, he drives back to it right after he has answered, and says so if he can't. A touch or "stand down" ends that. He doesn't always find it, so stay near him |
 | `-Sounds on` | Remarks when he is stroked or picked up |
 | `-Skills work,sight,cube,research,alerts,briefing,battery` | Notes and jobs, camera, cube, papers, reminders, Threat Assessment, battery record. Name the ones you want |
 | `-Town 'Leeds, UK'`, `-Topics 'stroke, sleep apnoea'` | The weather, and a new paper on up to three topics in turn, in the Threat Assessment |
@@ -198,7 +199,7 @@ never use one person's plan to serve others.
 | | Real robot | Simulated robot |
 | --- | :-: | :-: |
 | Talking, voice, driving, notes and jobs | ✅ | ✅ |
-| Sleeping hours, muted snoring, news of finished jobs, Threat Assessment, battery record | partly | ✅ |
+| Sleeping hours, muted snoring, news of finished jobs, Threat Assessment, battery record, driving back to his charger | partly | ✅ |
 | Camera, patrol, cube, papers, reminders | not yet | ✅ |
 
 GitHub also runs the [tests](tests) on Linux and Windows for every change.
