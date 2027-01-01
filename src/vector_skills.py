@@ -19,6 +19,10 @@ ASLEEP = 0x400  # the status bit he sets while he sleeps
 MOST_SECONDS, MOST_CM, MOST_ACTIONS = 180, 1000, 60
 TELL_SECONDS = 20  # the longest he is held to say something with a gesture
 KEEP_SECONDS = 14 * 3600  # how long news may wait: past a whole night
+HOME_SECONDS = 120  # the longest he drives to get back on his charger, in at most so many tries
+HOME_TRIES = 4
+HOME_PATIENCE = 300  # and how long he may be kept from it, by questions or a lost connection
+LOST = "I can't get back on my charger. Put me on it, please."
 LIFTED = "Unhand me. I was in the middle of something.", "I was driving. Rude.", "And there goes my plan."
 
 
@@ -43,6 +47,7 @@ class Access:
         self.stood_down = float("-inf")
         self._one = threading.Lock()
         self._held = None
+        self._trip = None  # the drive back to his charger that is due, if any
 
     def say(self, text, wait=False, within=None, kind="routine", tries=3):
         """Have him say something as soon as it suits. With wait: returns True once he has said it.
@@ -86,6 +91,39 @@ class Access:
 
     def stand_down(self):
         self.stood_down = time.monotonic()
+        self.stay_out()
+
+    def bring_home(self):
+        """A question took him off his charger, so he drives back as soon as nobody needs him. Returns at once."""
+        self._trip = trip = object()  # the latest one counts
+        threading.Thread(target=self._go_home, args=(trip,), daemon=True).start()
+
+    def stay_out(self):
+        """No drive back, because they want something else of him."""
+        self._trip = None
+
+    def _go_home(self, trip):
+        """He may stand on a table, so nothing here gives up before he is back, someone has him, or he has said that he can't."""
+        until, left, tries = time.monotonic() + HOME_PATIENCE, HOME_SECONDS, 0
+        while self._trip is trip and time.monotonic() < until and tries < HOME_TRIES and left >= 5:
+            if not self.free(3, True):
+                time.sleep(0.5)
+                continue
+            try:
+                with self.body(seconds=left + 15, cm=1, actions=3, quiet_for=3, home=True) as body:
+                    began = time.monotonic()
+                    text = body.run("go_to_charger", {"seconds": left})[0]["text"]
+                    left -= time.monotonic() - began
+                    if body.state.on_charger or body.lifted.is_set() or "touched" in text:  # or someone is with him
+                        self.log("home: " + ("back on his charger" if body.state.on_charger else "someone stopped him"))
+                        return
+                    tries += not body.closed  # if someone needs him, he goes on afterwards
+            except vector_body.BodyError as err:  # he may still be speaking, or be out of reach
+                self.log(f"home: {err}")
+            time.sleep(3)
+        if self._trip is trip:
+            self.log("home: he could not get back on his charger")
+            self._say(LOST, False, 600, at_night=True, kind="asked")
 
     def touched(self, seconds):
         """Watch him for so long. True as soon as someone strokes or lifts him."""
@@ -119,25 +157,27 @@ class Access:
         return vector_body.open_channel(self.pod, self.robot)
 
     @contextlib.contextmanager
-    def body(self, seconds=60, cm=300, actions=15, quiet_for=20):
+    def body(self, seconds=60, cm=300, actions=15, quiet_for=20, home=False):
         """Take hold of him for a moment: `with vector.body() as body: body.run("turn", {"degrees": 90})`.
 
         Raises BodyError if he can't be had now. After it is lost, every further call to run
-        raises BodyError or says why he stopped.
+        raises BodyError or says why he stopped. home: he goes to his charger, which he may at night and with a low battery.
         """
+        def free():
+            return self.free(quiet_for, True) if home else self.free(quiet_for)
         if not self._one.acquire(blocking=False):
             raise Busy("he is busy with something else")
         try:
-            if not self.free(quiet_for):
+            if not free():
                 raise vector_body.BodyError("someone needs him, or it is his time to sleep")
             held = vector_body.Turn(self.pod, self.robot, self.log, min(seconds, MOST_SECONDS), min(cm, MOST_CM),
                                     min(actions, MOST_ACTIONS))
             held.murmur = self.say
             self._held = held
             try:
-                if held.run("status", {})[0]["text"].startswith("Battery low"):
+                if held.run("status", {})[0]["text"].startswith("Battery low") and not home:
                     raise vector_body.BodyError("his battery is low")
-                if not self.free(quiet_for):  # someone called or asked him while this took hold of him
+                if not free():  # someone called or asked him while this took hold of him
                     raise vector_body.BodyError("someone needs him")
                 yield held
             finally:

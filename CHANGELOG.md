@@ -2,6 +2,12 @@
 
 For the people who use him. Run the setup script again to update; your settings stay.
 
+## 1.2.0
+
+- New option `-Return on`: if you ask him to move while he is on his charger, he drives back to it by himself afterwards
+- Fixed: he could stop just before he was on his charger, because its stripes can look like an edge to him
+- Fixed: a very long, odd text from another program on the PC could freeze the connector
+
 ## 1.1.0
 
 - New skill `battery`: a record of his battery and of when he leaves his charger, so you can see why he went quiet. It is off

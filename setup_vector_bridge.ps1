@@ -18,6 +18,8 @@
 #                  is sidekick, a quick, warm woman (off: his built-in voice). The first
 #                  time, this downloads 350 MB
 #   -Body on       lets Claude drive Vector and look around (off: turn off)
+#   -Return on     after a question that took him off his charger, he drives back to it by himself.
+#                  It needs -Body on (off: turn off)
 #   -Sleep 22:00-07:00  has him on his charger and asleep then, every night, and mutes his snoring (off: turn off)
 #   -Sounds on     gives him short remarks for when he is stroked or picked up. It needs
 #                  a voice (off: turn off)
@@ -44,6 +46,7 @@
 param([switch]$Remove, [switch]$Calendar, [ValidateSet('api', 'plan')][string]$Auth,
     [ValidateSet('on', 'off')][string]$Extras, [ValidateSet('on', 'off')][string]$Learn,
     [ValidateSet('villain-metal', 'sidekick', 'off')][string]$Voice, [ValidateSet('on', 'off')][string]$Body,
+    [ValidateSet('on', 'off')][string]$Return,
     [ValidateSet('on', 'off')][string]$Sounds, [ValidateSet('on', 'off')][string]$Bar, [ValidatePattern('^[a-z]+(,[a-z]+)*$')][string[]]$Skills,
     [string]$Town, [string]$Topics,
     [ValidatePattern('^(off|([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d)$')][string]$Sleep)
@@ -286,6 +289,7 @@ if ($Learn) { $config['BRIDGE_LEARN'] = $Learn }
 if ($Voice) { $config['BRIDGE_VOICE'] = $Voice }
 if ($Body) { $config['BRIDGE_BODY'] = $Body }
 if ($Sounds) { $config['BRIDGE_SOUNDS'] = $Sounds }
+if ($Return) { $config['BRIDGE_RETURN'] = $Return }
 if ($Bar) { $config['BRIDGE_BAR'] = $Bar }
 if ($PSBoundParameters.ContainsKey('Town')) { $config['BRIDGE_TOWN'] = $Town.Trim() }
 if ($PSBoundParameters.ContainsKey('Topics')) { $config['BRIDGE_TOPICS'] = $Topics.Trim() }
@@ -335,6 +339,7 @@ if ($config['BRIDGE_EXTRAS'] -eq 'on') {
 }
 Write-Host "Voice: $(if ($config['BRIDGE_VOICE']) { $config['BRIDGE_VOICE'] } else { 'off' })"
 Write-Host "Body controls: $(if ($config['BRIDGE_BODY'] -eq 'on') { 'on' } else { 'off' })"
+Write-Host "Drives back to his charger: $(if ($config['BRIDGE_RETURN'] -eq 'on' -and $config['BRIDGE_BODY'] -eq 'on') { 'on' } else { 'off' })"
 Write-Host "Remarks when stroked or picked up: $(if ($config['BRIDGE_SOUNDS'] -eq 'on') { 'on' } else { 'off' })"
 Write-Host "Skills: $(if ($config['BRIDGE_SKILLS']) { $config['BRIDGE_SKILLS'] } else { 'none' })"
 Write-Host "Sleeping hours: $(if ($config['BRIDGE_SLEEP']) { $config['BRIDGE_SLEEP'] } else { 'off' })"

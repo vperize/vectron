@@ -56,6 +56,7 @@ question are 60 s, 15 actions and 3 m. If he is lifted in the middle of a move, 
 | `vector.free(seconds)` | False while he is answering, was asked something so recently, or should be asleep |
 | `vector.night()` | True in his sleeping hours, when he says nothing unasked |
 | `with vector.body(seconds=60, cm=300, actions=15) as body:` | Takes hold of him, up to 180 s, 1000 cm and 60 actions. Raises `BodyError` if he isn't free, if another skill has him or if his battery is low. He is let go the moment someone says "Hey Vector" or asks something, also in the middle of a move |
+| `vector.stay_out()` | Call it when they send him off somewhere. It cancels the drive back to his charger that `-Return on` may still have waiting |
 | `vector.status()` | on_charger, charging, held, touched, asleep |
 | `vector.ask(model, system, text, tools="", timeout=60, photos=())` | One question to Claude, on the account that was chosen, with no tools unless you name them (`"WebSearch"`). `photos` are JPEG bytes |
 | `vector.listen(names, callback)` | Calls `callback(fields)` for his events, such as `["object_event"]`. Reconnects by itself. Field numbers are those of the Event message |
@@ -87,7 +88,8 @@ looks at `closed`, `lifted` and his sensors every 20 ms. Don't hold your own loc
 - Never use control level 10: it switches off his edge reflex. Never send pictures to his face:
   that reportedly crashes a Vector 2.0.
 - Never take him off his charger unless someone just asked him to move. It may stand on a table, and
-  nothing takes him back: he wanders about until he falls or his battery is low.
+  nothing takes him back: he wanders about until he falls or his battery is low. Only after a question does he
+  drive back by himself, and only with `-Return on`.
 - Settings and data go next to the connector, as `<name>.json` or a folder `<name>`. Add them to
   what `-Remove` deletes in `setup_vector_bridge.ps1`.
 - WirePod catches many phrases before Claude hears them, see `wirepod_phrases.py`. Anything with
